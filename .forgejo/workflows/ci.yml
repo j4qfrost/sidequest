@@ -1,0 +1,36 @@
+name: ci
+on:
+  pull_request: {}
+  push:
+    branches:
+    - main
+
+defaults:
+  run:
+    shell: sh
+
+jobs:
+  analyze-and-test:
+    runs-on: docker
+    container:
+      image: ghcr.io/cirruslabs/flutter:stable
+    steps:
+      - name: checkout
+        # Fleet checkout (CI-MIGRATION-RUNBOOK.md): job images may lack git/node.
+        uses: docker://alpine/git:2.54.1
+        env:
+          TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+          REF: ${{ github.ref }}
+        with:
+          entrypoint: /bin/sh
+          args: -ec "u=${FORGE_CLONE_BASE:-https://git.legionofweird.dev}; u=${u%%://*}://ci:$TOKEN@${u#*://}/$REPO.git; git init -q; git fetch -q --depth=1 $u $SHA || git fetch -q --depth=1 $u $REF; git checkout -qf FETCH_HEAD"
+      # .env is a declared asset but gitignored; use the placeholder template in CI.
+      - name: analyze-and-test
+        run: |
+          cp -n .env.example .env
+          flutter pub get
+          dart run build_runner build --delete-conflicting-outputs
+          flutter analyze
+          flutter test
